@@ -371,6 +371,50 @@ function renderLinksSvg() {
   svg.innerHTML = paths.join("");
 }
 
+function createCardElement(item, selectedEv, selectedCentury, linkedIds, animate, staggerIndex) {
+  const { ev, left, row } = item;
+  const sameC = selectedEv && ev.id !== selectedEv.id && centuryOf(ev.startYear) === selectedCentury;
+  const active = ev.id === state.selectedId;
+  const linked = linkedIds.has(ev.id);
+  const hasLinks = (ev.linksTo && ev.linksTo.length > 0) || INCOMING_LINKS.has(ev.id);
+  const yearText = ev.endYear !== ev.startYear
+    ? `${fmtYear(ev.startYear)}–${fmtYear(ev.endYear)}`
+    : fmtYear(ev.startYear);
+
+  const btn = document.createElement("button");
+  btn.className = [
+    "event-card",
+    `row-${row}`,
+    sameC ? "same-century" : "",
+    linked ? "linked" : "",
+    active ? "active" : "",
+    animate ? "enter" : ""
+  ].filter(Boolean).join(" ");
+  btn.dataset.id = ev.id;
+  btn.type = "button";
+  btn.title = ev.title;
+  btn.style.left = `${left}px`;
+  if (animate) {
+    btn.style.setProperty("--stagger", `${Math.min(staggerIndex * 16, 220)}ms`);
+  }
+  btn.innerHTML =
+    `<div class="ev-meta-line">` +
+      `<span class="ev-year">${yearText}</span>` +
+      (hasLinks ? '<span class="ev-link-dot" title="含跨区因果关联"></span>' : "") +
+    `</div>` +
+    `<div class="ev-title">${ev.title}</div>`;
+  return btn;
+}
+
+function updateCardElementState(btn, ev, selectedEv, selectedCentury, linkedIds) {
+  const sameC = Boolean(selectedEv && ev.id !== selectedEv.id && centuryOf(ev.startYear) === selectedCentury);
+  const active = ev.id === state.selectedId;
+  const linked = linkedIds.has(ev.id);
+  btn.classList.toggle("same-century", sameC);
+  btn.classList.toggle("linked", linked);
+  btn.classList.toggle("active", active);
+}
+
 function renderVisibleWindow(forceFull = false) {
   const wrap = $("stageWrap");
   const scrollLeft = wrap.scrollLeft || 0;
@@ -399,25 +443,51 @@ function renderVisibleWindow(forceFull = false) {
     const prevSet = layoutCache.mountedIds.get(region) || new Set();
     const nextSet = new Set(visibleItems.map((i) => i.ev.id));
 
-    if (!forceFull && prevSet.size === nextSet.size) {
-      let identical = true;
-      for (const id of nextSet) {
-        if (!prevSet.has(id)) {
-          identical = false;
-          break;
-        }
-      }
-      if (identical) continue;
+    if (forceFull) {
+      let stagger = 0;
+      layer.innerHTML = visibleItems
+        .map((item) => renderCardMarkup(item, selectedEv, selectedCentury, linkedIds, true, stagger++))
+        .join("");
+      layoutCache.mountedIds.set(region, nextSet);
+      continue;
     }
 
-    let stagger = 0;
-    layer.innerHTML = visibleItems
-      .map((item) => {
-        const isNew = forceFull || !prevSet.has(item.ev.id);
-        const html = renderCardMarkup(item, selectedEv, selectedCentury, linkedIds, isNew, isNew ? stagger++ : 0);
-        return html;
-      })
-      .join("");
+    // 增量移除滑出视口缓冲区的节点，保留仍在视口内的节点（避免销毁正在点击的 DOM）
+    if (typeof layer.querySelectorAll === "function" && typeof document.createElement === "function") {
+      const existingBtns = layer.querySelectorAll(".event-card");
+      const existingMap = new Map();
+      for (const btn of existingBtns) {
+        const id = btn.dataset.id;
+        if (!nextSet.has(id)) {
+          btn.remove();
+        } else {
+          existingMap.set(id, btn);
+        }
+      }
+
+      let stagger = 0;
+      let frag = null;
+      for (const item of visibleItems) {
+        const existing = existingMap.get(item.ev.id);
+        if (existing) {
+          updateCardElementState(existing, item.ev, selectedEv, selectedCentury, linkedIds);
+        } else {
+          if (!frag && typeof document.createDocumentFragment === "function") {
+            frag = document.createDocumentFragment();
+          }
+          const el = createCardElement(item, selectedEv, selectedCentury, linkedIds, true, stagger++);
+          if (frag) frag.appendChild(el);
+          else layer.appendChild(el);
+        }
+      }
+      if (frag) layer.appendChild(frag);
+    } else {
+      // 兼容简化 DOM 测试环境
+      let stagger = 0;
+      layer.innerHTML = visibleItems
+        .map((item) => renderCardMarkup(item, selectedEv, selectedCentury, linkedIds, !prevSet.has(item.ev.id), stagger++))
+        .join("");
+    }
 
     layoutCache.mountedIds.set(region, nextSet);
   }
@@ -435,7 +505,8 @@ function rebuildAndRender(animateAll = false) {
 }
 
 function refreshCardStatesOnly() {
-  renderVisibleWindow(true);
+  // 就地更新高亮/同世纪/关联类名，避免重新渲染销毁刚点击的按钮节点
+  renderVisibleWindow(false);
 }
 
 function ensureRegionVisible(region) {
@@ -477,7 +548,7 @@ function openDrawer(id) {
   `;
   $("drawerTitle").textContent = ev.title;
   $("drawerSummary").textContent = ev.summary;
-  $("drawerTags").innerHTML = ev.tags.map((t) => `<span class="tag-pill">#${t}</span>`).join("");
+  $("drawerTags").innerHTML = (Array.isArray(ev.tags) ? ev.tags : []).map((t) => `<span class="tag-pill">#${t}</span>`).join("");
   $("drawerImpact").textContent = `历史影响：${ev.impact}`;
 
   // 上一条 / 下一条同地区事件
@@ -538,6 +609,7 @@ function openDrawer(id) {
   drawer.scrollTop = 0;
   $("backdrop").classList.add("open");
   drawer.classList.add("open");
+  console.debug("[world-line] openDrawer:", ev.id, ev.title, { open: drawer.classList.contains("open") });
 }
 
 function closeDrawer() {
@@ -546,6 +618,7 @@ function closeDrawer() {
   drawer.style.transform = "";
   $("backdrop").classList.remove("open");
   drawer.classList.remove("open");
+  console.debug("[world-line] closeDrawer:", { open: drawer.classList.contains("open") });
 }
 
 function jumpToEventById(id) {
@@ -627,8 +700,10 @@ $("linksToggle").addEventListener("click", () => {
 $("randomBtn").addEventListener("click", pickRandomEvent);
 
 $("lanes").addEventListener("click", (e) => {
-  const card = e.target.closest(".event-card");
-  if (!card) return;
+  const target = e.target && typeof e.target.closest === "function" ? e.target : e.target?.parentElement;
+  const card = target && typeof target.closest === "function" ? target.closest(".event-card") : null;
+  if (!card || !card.dataset.id) return;
+  console.debug("[world-line] card click:", card.dataset.id);
   openDrawer(card.dataset.id);
 });
 
