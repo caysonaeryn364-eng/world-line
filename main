@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>全球历史时间轴（90 节点）</title>
+  <style>
+    :root {
+      --bg: #f6f3ec;
+      --surface: #ffffff;
+      --ink: #1f2428;
+      --muted: #66707a;
+      --line: #e2dcd0;
+      --accent: #2c4c63;
+      --cn: #b83a2d;
+      --jp: #a85568;
+      --eu: #2c5e8a;
+      --am: #2f7a5f;
+      --au: #8f6523;
+      --af: #6d4c8c;
+      --radius: 14px;
+      --shadow: 0 10px 30px rgba(20, 28, 36, 0.14);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(246, 243, 236, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--line);
+      padding: 10px 12px 8px;
+    }
+
+    .title-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+
+    .count {
+      font-size: 12px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    input[type="search"] {
+      width: 100%;
+      height: 36px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 0 12px;
+      font-size: 14px;
+      background: var(--surface);
+      color: var(--ink);
+      outline: none;
+    }
+
+    .era-bar, .region-bar {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding-bottom: 2px;
+    }
+    .era-bar::-webkit-scrollbar, .region-bar::-webkit-scrollbar { display: none; }
+
+    .chip {
+      flex: 0 0 auto;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .chip.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    .chip[data-region="中国"].active { background: var(--cn); border-color: var(--cn); }
+    .chip[data-region="日本"].active { background: var(--jp); border-color: var(--jp); }
+    .chip[data-region="欧洲"].active { background: var(--eu); border-color: var(--eu); }
+    .chip[data-region="美洲"].active { background: var(--am); border-color: var(--am); }
+    .chip[data-region="澳洲"].active { background: var(--au); border-color: var(--au); }
+    .chip[data-region="非洲"].active { background: var(--af); border-color: var(--af); }
+
+    .zoom-group {
+      display: flex;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--surface);
+    }
+    .zoom-group button {
+      border: 0;
+      background: transparent;
+      padding: 0 10px;
+      font-size: 12px;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .zoom-group button.active {
+      background: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    /* 横向时间轴触控区 */
+    .stage-wrap {
+      position: relative;
+      flex: 1;
+      overflow-x: auto;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      scroll-behavior: smooth;
+    }
+
+    .stage {
+      position: relative;
+      min-height: 100%;
+      padding-bottom: 36px;
+    }
+
+    .ruler {
+      position: sticky;
+      top: 0;
+      z-index: 15;
+      height: 32px;
+      background: #efeae0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .tick {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      border-left: 1px dashed rgba(31, 36, 40, 0.18);
+      padding-left: 4px;
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 32px;
+      user-select: none;
+    }
+
+    .lane {
+      position: relative;
+      min-height: 122px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.45);
+    }
+
+    .lane.hidden { display: none; }
+
+    .lane-label {
+      position: sticky;
+      left: 0;
+      z-index: 10;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin: 8px 0 0 8px;
+      padding: 3px 9px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #fff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+    }
+
+    .lane[data-region="中国"] .lane-label { background: var(--cn); }
+    .lane[data-region="日本"] .lane-label { background: var(--jp); }
+    .lane[data-region="欧洲"] .lane-label { background: var(--eu); }
+    .lane[data-region="美洲"] .lane-label { background: var(--am); }
+    .lane[data-region="澳洲"] .lane-label { background: var(--au); }
+    .lane[data-region="非洲"] .lane-label { background: var(--af); }
+
+    .events-layer {
+      position: relative;
+      height: 82px;
+      margin-top: 4px;
+    }
+
+    .event-card {
+      position: absolute;
+      top: 6px;
+      width: 148px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-left-width: 4px;
+      border-radius: 10px;
+      padding: 6px 8px;
+      text-align: left;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+      transition: transform 0.14s ease, box-shadow 0.14s ease;
+    }
+
+    .event-card.row-1 { top: 44px; }
+    .event-card:active { transform: scale(0.97); }
+    .event-card.same-century {
+      outline: 2px solid var(--accent);
+      background: #f2f7fb;
+    }
+    .event-card.active {
+      box-shadow: 0 6px 18px rgba(44, 76, 99, 0.25);
+      border-color: var(--accent);
+      z-index: 5;
+    }
+
+    .lane[data-region="中国"] .event-card { border-left-color: var(--cn); }
+    .lane[data-region="日本"] .event-card { border-left-color: var(--jp); }
+    .lane[data-region="欧洲"] .event-card { border-left-color: var(--eu); }
+    .lane[data-region="美洲"] .event-card { border-left-color: var(--am); }
+    .lane[data-region="澳洲"] .event-card { border-left-color: var(--au); }
+    .lane[data-region="非洲"] .event-card { border-left-color: var(--af); }
+
+    .ev-year {
+      font-size: 10px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .ev-title {
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.25;
+      margin-top: 2px;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    /* 底部详情抽屉 */
+    .backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: rgba(15, 20, 26, 0.42);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .backdrop.open { opacity: 1; pointer-events: auto; }
+
+    .drawer {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 50;
+      max-height: 78dvh;
+      background: var(--surface);
+      border-radius: 20px 20px 0 0;
+      box-shadow: var(--shadow);
+      padding: 10px 16px calc(18px + env(safe-area-inset-bottom));
+      transform: translateY(100%);
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      overflow-y: auto;
+    }
+    .drawer.open { transform: translateY(0); }
+
+    .handle {
+      width: 40px;
+      height: 4px;
+      border-radius: 999px;
+      background: #d5d9de;
+      margin: 0 auto 12px;
+    }
+
+    .drawer-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .badge {
+      background: #eef2f6;
+      color: var(--accent);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+
+    .drawer h2 {
+      margin: 0 0 8px;
+      font-size: 18px;
+      line-height: 1.3;
+    }
+
+    .drawer p {
+      margin: 0 0 10px;
+      font-size: 14px;
+      line-height: 1.6;
+      color: #30373d;
+    }
+
+    .impact-box {
+      background: #f6f3ec;
+      border-left: 3px solid var(--accent);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      margin-bottom: 14px;
+    }
+
+    .peer-title {
+      font-size: 13px;
+      font-weight: 700;
+      margin: 0 0 8px;
+      color: var(--muted);
+    }
+
+    .peer-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .peer-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 13px;
+      text-align: left;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title-row">
+      <h1>全球历史时间轴</h1>
+      <span class="count" id="countLabel">90 条事件</span>
+    </div>
+    <div class="controls">
+      <input id="searchInput" type="search" placeholder="搜索事件、标签、关键词..." />
+      <div class="zoom-group" aria-label="缩放">
+        <button data-scale="1.2" type="button">宏观</button>
+        <button data-scale="2.2" class="active" type="button">标准</button>
+        <button data-scale="4.0" type="button">细节</button>
+      </div>
+    </div>
+    <div class="era-bar" id="eraBar" style="margin-bottom:6px;">
+      <button class="chip active" data-era="全部" type="button">全部时期</button>
+      <button class="chip" data-era="古代" type="button">古代</button>
+      <button class="chip" data-era="中古" type="button">中古</button>
+      <button class="chip" data-era="近代" type="button">近代</button>
+      <button class="chip" data-era="现代" type="button">现代</button>
+    </div>
+    <div class="region-bar" id="regionBar"></div>
+  </header>
+
+  <main class="stage-wrap" id="stageWrap">
+    <div class="stage" id="stage">
+      <div class="ruler" id="ruler"></div>
+      <div id="lanes"></div>
+    </div>
+  </main>
+
+  <div class="backdrop" id="backdrop"></div>
+  <aside class="drawer" id="drawer" aria-live="polite">
+    <div class="handle"></div>
+    <div class="drawer-meta" id="drawerMeta"></div>
+    <h2 id="drawerTitle"></h2>
+    <p id="drawerSummary"></p>
+    <div class="impact-box" id="drawerImpact"></div>
+    <div class="peer-title" id="peerTitle">同世纪其他地区对照</div>
+    <div class="peer-list" id="peerList"></div>
+  </aside>
+
+  <script>
+    const REGIONS = ["中国", "日本", "欧洲", "美洲", "澳洲", "非洲"];
+    const MIN_YEAR = -3200;
+    const MAX_YEAR = 2030;
+
+    // 90 条事件（6 个地区 × 各 15 条）
+    const HISTORY_EVENTS = [
+      // 中国 (15)
+      { id:"cn-001", region:"中国", startYear:-1046, endYear:-1046, title:"牧野之战与西周建立", era:"古代", tags:["战争","分封","礼乐"], summary:"周武王伐商取胜建立西周，推行分封制与宗法礼乐制度，扩大华夏文化辐射范围。", impact:"奠定早期政治伦理与制度传统。" },
+      { id:"cn-002", region:"中国", startYear:-221, endYear:-207, title:"秦统一六国", era:"古代", tags:["制度","统一"], summary:"嬴政灭六国建立秦朝，推行郡县制、书同文、车同轨，奠定两千余年中央集权格局。", impact:"大一统国家形态正式确立。" },
+      { id:"cn-003", region:"中国", startYear:-138, endYear:-119, title:"张骞通西域与丝绸之路开拓", era:"古代", tags:["外交","贸易","丝路"], summary:"汉武帝时期张骞出使西域，打通中原与中亚、西亚及地中海世界的陆路联络通道。", impact:"开启亚欧大陆跨区域商贸与物种交流。" },
+      { id:"cn-004", region:"中国", startYear:220, endYear:589, title:"魏晋南北朝与民族融合", era:"中古", tags:["迁徙","文化","融合"], summary:"政权分立与北方游牧民族内迁并行，江南经济开发加速，佛教艺术与玄学兴盛。", impact:"为隋唐再统一积累人口与制度经验。" },
+      { id:"cn-005", region:"中国", startYear:605, endYear:618, title:"科举制萌芽与大运河贯通", era:"中古", tags:["基建","制度","经济"], summary:"隋朝开凿沟通南北的大运河并逐步确立科举选官雏形，强化经济与官僚整合。", impact:"重塑此后千余年运河运输与阶层流动。" },
+      { id:"cn-006", region:"中国", startYear:618, endYear:907, title:"唐代盛世与东亚文化圈", era:"中古", tags:["开放","文化","外交"], summary:"长安成为国际都会，律令、诗歌与佛教鼎盛，周边政权派遣遣唐使与留学生学习。", impact:"形成以中华制度与汉字为核心的东亚秩序。" },
+      { id:"cn-007", region:"中国", startYear:960, endYear:1279, title:"宋代商业革命与三大发明成熟", era:"中古", tags:["科技","金融","城市"], summary:"交子出现、海外贸易繁荣，活字印刷、指南针与火药广泛传播并深刻改变世界。", impact:"推动东亚经济重心南移与知识传播提速。" },
+      { id:"cn-008", region:"中国", startYear:1271, endYear:1368, title:"元朝建立与欧亚驿道整合", era:"中古", tags:["帝国","交通","交流"], summary:"蒙古帝国建立元朝，行省制沿用至今，欧亚大陆商旅与科技人员往来频密。", impact:"扩大中国版图并强化边疆治理先例。" },
+      { id:"cn-009", region:"中国", startYear:1405, endYear:1433, title:"郑和下西洋", era:"近代", tags:["航海","朝贡","印度洋"], summary:"明代船队七次远航西太平洋与印度洋沿岸，展现当时造船与天文导航水准。", impact:"留下详实海图与亚非海洋交往记录。" },
+      { id:"cn-010", region:"中国", startYear:1644, endYear:1795, title:"清初疆域定型与高产作物普及", era:"近代", tags:["疆域","农业","人口"], summary:"清廷完成对东北、蒙古、新疆与西藏等地的治理整合，玉米、番薯推广带动人口激增。", impact:"确立现代中国基本地理轮廓与人口基数。" },
+      { id:"cn-011", region:"中国", startYear:1840, endYear:1842, title:"鸦片战争与条约体系开端", era:"近代", tags:["冲突","主权","转型"], summary:"中英军事冲突后签订《南京条约》，传统朝贡与闭关格局受挫，被迫卷入近代国际秩序。", impact:"刺激洋务运动与近代救亡思潮兴起。" },
+      { id:"cn-012", region:"中国", startYear:1911, endYear:1912, title:"辛亥革命与中华民国成立", era:"现代", tags:["共和","宪政","变革"], summary:"武昌起义推翻清廷，结束两千余年帝制，建立亚洲较早的共和政体与现代法制框架。", impact:"政治合法性来源发生根本转变。" },
+      { id:"cn-013", region:"中国", startYear:1937, endYear:1945, title:"全民族抗战与反法西斯胜利", era:"现代", tags:["战争","抗战","国际"], summary:"中国作为东方主战场长期牵制庞大兵力，工业与高校内迁保存火种，最终赢得抗战胜利。", impact:"确立联合国安理会常任理事国地位。" },
+      { id:"cn-014", region:"中国", startYear:1949, endYear:1949, title:"中华人民共和国成立", era:"现代", tags:["建国","制度","工业化"], summary:"新中国成立并推进土地改革与重工业体系建设，重构社会结构与国家动员能力。", impact:"开启当代中国政治与经济建设新阶段。" },
+      { id:"cn-015", region:"中国", startYear:1978, endYear:2001, title:"改革开放与加入世贸组织", era:"现代", tags:["经济","市场","全球化"], summary:"从家庭联产承包到沿海开放、社会主义市场经济体制及入世，深度融入全球供应链。", impact:"数亿人口脱贫并跃升为世界制造业中心。" },
+
+      // 日本 (15)
+      { id:"jp-001", region:"日本", startYear:-300, endYear:300, title:"弥生时代与稻作文明传播", era:"古代", tags:["农业","金属器","聚落"], summary:"湿润水稻种植与青铜、铁器自朝鲜半岛传入日本列岛，定居农业取代采集狩猎主导。", impact:"催生早期小国与社会分层。" },
+      { id:"jp-002", region:"日本", startYear:538, endYear:593, title:"佛教传入与飞鸟文化起步", era:"中古", tags:["宗教","建筑","摄政"], summary:"佛教经百济传入日本，圣德太子推行十七条宪法与遣隋使，吸收大陆典章与木构技艺。", impact:"奠定日本艺术与思想史底色。" },
+      { id:"jp-003", region:"日本", startYear:645, endYear:645, title:"大化改新", era:"中古", tags:["改革","制度"], summary:"中大兄皇子等仿效唐朝律令制推行政治经济改革，建立中央集权体制。", impact:"推动日本从氏族社会迈向律令国家。" },
+      { id:"jp-004", region:"日本", startYear:794, endYear:1185, title:"平安时代与假名文学成熟", era:"中古", tags:["贵族","文学","本土化"], summary:"迁都平安京后遣唐使停废，片假名与平假名普及，《源氏物语》等作品确立审美体系。", impact:"形成具有强烈本土辨识度的国风文化。" },
+      { id:"jp-005", region:"日本", startYear:1192, endYear:1333, title:"镰仓幕府与武士政权确立", era:"中古", tags:["幕府","武士","封建"], summary:"源赖朝建立武家政权，形成主从契约与御恩奉公体系，并在元寇袭来后加速体制动摇。", impact:"开启长达近七百年的幕府统治时代。" },
+      { id:"jp-006", region:"日本", startYear:1467, endYear:1603, title:"战国时代与统一进程", era:"中古", tags:["内战","火器","大名"], summary:"应仁之乱后群雄割据，铁炮与城郭技术普及，织田信长、丰臣秀吉、德川家康先后推进统一。", impact:"重塑社会阶层并催生早期商业城市。" },
+      { id:"jp-007", region:"日本", startYear:1603, endYear:1639, title:"江户幕府建立与锁国令", era:"近代", tags:["幕藩","锁国","秩序"], summary:"德川幕府实行参勤交代与海禁政策，仅留长崎出岛有限对接荷兰与清商，维持长期和平。", impact:"促成识字率上升、浮世绘与商品经济繁荣。" },
+      { id:"jp-008", region:"日本", startYear:1688, endYear:1800, title:"元禄与化政町人文化鼎盛", era:"近代", tags:["市民","戏剧","出版"], summary:"商业资本壮大带动歌舞伎、俳谐、木版印刷与兰学研究，江户与大阪成为消费中心。", impact:"为近代出版业与消费社会打下基础。" },
+      { id:"jp-009", region:"日本", startYear:1853, endYear:1854, title:"黑船来航与开国", era:"近代", tags:["外交","危机","开港"], summary:"美国佩里舰队迫使幕府缔结《日美亲善条约》，锁国体制终结，尊王攘夷与倒幕运动升温。", impact:"直接加速幕府统治瓦解。" },
+      { id:"jp-010", region:"日本", startYear:1868, endYear:1889, title:"明治维新与《大日本帝国宪法》", era:"近代", tags:["现代化","废藩","立宪"], summary:"废藩置县、推行殖产兴业与义务教育，颁布亚洲首部近代成文宪法，迅速跻身工业化国家。", impact:"改变东亚力量对比并伴随对外扩张。" },
+      { id:"jp-011", region:"日本", startYear:1894, endYear:1905, title:"甲午战争与日俄战争", era:"近代", tags:["帝国","海战","殖民"], summary:"日本先后在东亚与东北亚战场上取得优势，吞并台湾并扩大在朝鲜半岛与满洲的影响力。", impact:"确立其列强地位，同时加深区域矛盾。" },
+      { id:"jp-012", region:"日本", startYear:1941, endYear:1945, title:"太平洋战争与战败投降", era:"现代", tags:["二战","海空战","战后"], summary:"偷袭珍珠港后战线扩至东南亚与太平洋岛屿，历经中途岛转折与广岛、长崎原子弹打击后投降。", impact:"国家进入盟军占领与非军事化改造期。" },
+      { id:"jp-013", region:"日本", startYear:1947, endYear:1947, title:"《日本国宪法》施行", era:"现代", tags:["和平宪法","议会","改革"], summary:"确立主权在民、基本人权与放弃战争条款，天皇象征化，政体转向战后议会民主。", impact:"成为战后外交与安全政策核心依据。" },
+      { id:"jp-014", region:"日本", startYear:1955, endYear:1973, title:"战后经济高速增长与新干线开通", era:"现代", tags:["制造","基建","出口"], summary:"依托钢铁、造船、汽车与电子产业腾飞，1964年东京奥运会与东海道新干线彰显复苏。", impact:"跃升为世界第二大经济体。" },
+      { id:"jp-015", region:"日本", startYear:1990, endYear:2011, title:"泡沫经济破裂与少子高龄化挑战", era:"现代", tags:["金融","人口","转型"], summary:"资产价格泡沫崩盘引发长期通缩与产业调整，同时人口结构老龄化倒逼机器人与服务升级。", impact:"成为观察发达经济体结构转型的样本。" },
+
+      // 欧洲 (15)
+      { id:"eu-001", region:"欧洲", startYear:-800, endYear:-500, title:"古希腊城邦与哲学兴起", era:"古代", tags:["城邦","民主","理性"], summary:"雅典、斯巴达等城邦发展，公民政治、戏剧、史学与自然哲学繁荣，地中海贸易网络扩大。", impact:"塑造西方政治术语与科学思维源头。" },
+      { id:"eu-002", region:"欧洲", startYear:-27, endYear:180, title:"罗马帝国与“罗马和平”", era:"古代", tags:["帝国","法制","道路"], summary:"奥古斯都开启帝制，行省道路网、水利工程与罗马法覆盖地中海周边，形成高度一体化市场。", impact:"欧洲语言、建筑与法学传统深植于此。" },
+      { id:"eu-003", region:"欧洲", startYear:476, endYear:476, title:"西罗马帝国灭亡与中世纪开端", era:"中古", tags:["变迁","封建","教会"], summary:"日耳曼军事首领废黜西罗马末代皇帝，西欧进入多中心王国与庄园制时期，修道院保存典籍。", impact:"欧洲政治重心由地中海向西北欧分散。" },
+      { id:"eu-004", region:"欧洲", startYear:800, endYear:800, title:"查理曼加冕与加洛林文艺复兴", era:"中古", tags:["王权","基督教","学术"], summary:"法兰克国王查理曼在罗马加冕，整合西欧大片领土并推动抄写室与学校教育改革。", impact:"强化王权与教权的协同叙事。" },
+      { id:"eu-005", region:"欧洲", startYear:1096, endYear:1270, title:"十字军东征与地中海商贸复苏", era:"中古", tags:["宗教","贸易","技术"], summary:"西欧多次跨海远征东地中海，威尼斯、热那亚等城邦借补给与航运崛起，阿拉伯学术回流欧洲。", impact:"加速欧洲货币经济与城市自治。" },
+      { id:"eu-006", region:"欧洲", startYear:1215, endYear:1215, title:"英国《大宪章》签署", era:"中古", tags:["宪政","契约","法制"], summary:"英王约翰在贵族压力下签署特许状，确立王权须受习惯法与程序约束的先例。", impact:"成为现代议会与法治演进的重要符号。" },
+      { id:"eu-007", region:"欧洲", startYear:1347, endYear:1351, title:"黑死病大流行与社会重组", era:"中古", tags:["疫病","劳力","转型"], summary:"鼠疫夺去欧洲约三分之一人口，劳动力短缺削弱农奴制束缚，推动工资上涨与医疗卫生意识。", impact:"间接加速晚期中世纪社会结构松动。" },
+      { id:"eu-008", region:"欧洲", startYear:1450, endYear:1550, title:"文艺复兴与活字印刷普及", era:"近代", tags:["人文","印刷","艺术"], summary:"古腾堡金属活字印刷降低书籍成本，达芬奇、米开朗琪罗与伊拉斯谟推动世俗美学与考据学。", impact:"知识扩散速度呈数量级跃升。" },
+      { id:"eu-009", region:"欧洲", startYear:1453, endYear:1453, title:"君士坦丁堡陷落", era:"中古", tags:["战争","转折"], summary:"奥斯曼帝国攻占东罗马帝国首都，传统陆路商路受阻，加速西欧寻求新航路。", impact:"普遍被视为欧洲中世纪结束、大航海时代前奏。" },
+      { id:"eu-010", region:"欧洲", startYear:1517, endYear:1648, title:"宗教改革与《威斯特伐利亚和约》", era:"近代", tags:["信仰","主权","战争"], summary:"马丁·路德引发分裂，三十年战争后缔结和约，确立国家主权平等与教派容忍原则。", impact:"现代主权国家体系的重要起点。" },
+      { id:"eu-011", region:"欧洲", startYear:1760, endYear:1850, title:"工业革命率先在英国爆发", era:"近代", tags:["蒸汽机","工厂","城市化"], summary:"纺织机械化、瓦特蒸汽机与铁路网重塑生产方式，煤炭与钢铁驱动全球贸易扩张。", impact:"拉开现代经济增长与殖民竞争新幕。" },
+      { id:"eu-012", region:"欧洲", startYear:1789, endYear:1799, title:"法国大革命与公民民族国家", era:"近代", tags:["革命","权利","民族"], summary:"《人权宣言》冲击旧制度与特权等级，义务兵役制与拿破仑法典向欧洲大陆扩散。", impact:"彻底改写欧洲政治动员与法典编纂。" },
+      { id:"eu-013", region:"欧洲", startYear:1914, endYear:1918, title:"第一次世界大战与帝国瓦解", era:"现代", tags:["大战","堑壕","秩序"], summary:"工业化总体战造成空前伤亡，德意志、奥匈、俄罗斯与奥斯曼四大帝国解体或剧变。", impact:"欧洲全球霸权开始相对衰落。" },
+      { id:"eu-014", region:"欧洲", startYear:1939, endYear:1945, title:"第二次世界大战与欧洲冷战分界", era:"现代", tags:["二战","大屠杀","冷战"], summary:"纳粹德国发动侵略并实施种族灭绝，战后欧洲分裂为美苏主导的东西阵营与铁幕格局。", impact:"催生战后人权公约与区域和解动力。" },
+      { id:"eu-015", region:"欧洲", startYear:1992, endYear:2002, title:"《马斯特里赫特条约》与欧元流通", era:"现代", tags:["一体化","货币","欧盟"], summary:"欧共体深化为欧盟，统一单一市场与欧元现金流通，推动跨国监管与人员流动。", impact:"成为规模最大的超国家区域整合实验。" },
+
+      // 美洲 (15)
+      { id:"am-001", region:"美洲", startYear:-1200, endYear:-400, title:"奥尔梅克文明与中美洲礼仪中心", era:"古代", tags:["文明","石雕","历法"], summary:"墨西哥湾沿岸兴起巨石头像雕刻、玉器贸易与早期玉米农业体系，影响后续中美洲文化。", impact:"被称为中美洲“母文化”之一。" },
+      { id:"am-002", region:"美洲", startYear:250, endYear:900, title:"玛雅古典期城邦与天文历法", era:"古代", tags:["文字","天文","城邦"], summary:"尤卡坦与危地马拉雨林城邦发展象形文字、零概念与精密历法，建筑与农业水利高度发达。", impact:"展现前哥伦布时期美洲高超学术成就。" },
+      { id:"am-003", region:"美洲", startYear:1438, endYear:1533, title:"印加帝国与安第斯驿道体系", era:"中古", tags:["帝国","梯田","治理"], summary:"以库斯科为中心整合安第斯山脉多生态带，依靠结绳记事与高山道路网调度劳役与粮仓。", impact:"形成美洲规模最大的前殖民帝国之一。" },
+      { id:"am-004", region:"美洲", startYear:1492, endYear:1492, title:"哥伦布抵达美洲", era:"近代", tags:["航海","文明碰撞"], summary:"西班牙资助的船队横渡大西洋抵达巴哈马群岛，开启“哥伦布大交换”。", impact:"新旧大陆物种、人口与贸易格局彻底改写。" },
+      { id:"am-005", region:"美洲", startYear:1519, endYear:1533, title:"阿兹特克与印加帝国遭西班牙征服", era:"近代", tags:["殖民","疫病","白银"], summary:"欧洲武装、原住民联盟与旧大陆传染病共同导致两大帝国崩溃，波托西等地白银流入全球。", impact:"确立拉丁美洲长期殖民与语言版图。" },
+      { id:"am-006", region:"美洲", startYear:1607, endYear:1732, title:"北美十三殖民地建立与种植园经济", era:"近代", tags:["殖民","移民","奴隶制"], summary:"从詹姆斯敦到佐治亚，英属殖民地形成自治议会传统，南部烟草与棉花依赖跨大西洋奴隶贸易。", impact:"孕育美利坚合众国的制度与社会裂痕。" },
+      { id:"am-007", region:"美洲", startYear:1775, endYear:1787, title:"美国独立战争与联邦宪法制定", era:"近代", tags:["独立","联邦制","宪政"], summary:"北美殖民地脱离大英帝国，费城制宪会议确立三权分立与联邦—州分权结构。", impact:"为近代共和宪政提供重要参照。" },
+      { id:"am-008", region:"美洲", startYear:1791, endYear:1804, title:"海地革命与首个黑人共和国诞生", era:"近代", tags:["废奴","独立","加勒比"], summary:"圣多明各奴隶起义推翻殖民统治并击败法军远征，建立拉丁美洲与加勒比第二个独立国家。", impact:"震撼大西洋奴隶制与殖民体系。" },
+      { id:"am-009", region:"美洲", startYear:1810, endYear:1826, title:"拉丁美洲独立战争浪潮", era:"近代", tags:["解放","主权","分裂"], summary:"在玻利瓦尔、圣马丁等人推动下，西葡美洲多数殖民地赢得独立，但未能维持单一联邦。", impact:"形成多个民族国家并吸引英美资本进入。" },
+      { id:"am-010", region:"美洲", startYear:1861, endYear:1865, title:"美国内战与废除奴隶制", era:"近代", tags:["统一","废奴","工业"], summary:"北方联邦战胜南方邦联，宪法第十三修正案废除奴隶制，联邦主权高于退出权得以确立。", impact:"加速美国全国市场整合与工业崛起。" },
+      { id:"am-011", region:"美洲", startYear:1869, endYear:1914, title:"跨洲铁路贯通与巴拿马运河通航", era:"近代", tags:["基建","航运","扩张"], summary:"北美横贯铁路与连接大西洋、太平洋的巴拿马运河大幅缩短运输时间，强化美洲地缘枢纽地位。", impact:"重塑全球海运航线与贸易成本。" },
+      { id:"am-012", region:"美洲", startYear:1929, endYear:1939, title:"大萧条与罗斯福新政", era:"现代", tags:["金融","福利","干预"], summary:"华尔街股市崩盘引发全球经济萎缩，美国通过银行监管、公共工程与社会保障强化政府调节。", impact:"改变现代宏观经济政策理念。" },
+      { id:"am-013", region:"美洲", startYear:1954, endYear:1968, title:"美国民权运动与法制平权", era:"现代", tags:["平权","法治","社会"], summary:"通过司法判决、抵制与立法推动种族隔离瓦解，《民权法案》与《投票权法案》相继落地。", impact:"扩大公民权利保障范围，议题持续演进。" },
+      { id:"am-014", region:"美洲", startYear:1959, endYear:1990, title:"冷战博弈与拉美宪政回潮", era:"现代", tags:["冷战","主权","民主化"], summary:"古巴导弹危机凸显核威慑风险，拉美经历军事政变与经济波动后于八九十年代逐步回归民选。", impact:"区域安全与经贸合作机制不断调整。" },
+      { id:"am-015", region:"美洲", startYear:1969, endYear:2001, title:"登月工程与数字经济先导", era:"现代", tags:["航天","科技","全球化"], summary:"阿波罗11号实现人类登月，随后半导体、个人计算机与互联网率先在北美规模化商业落地。", impact:"引领当代信息技术与太空探索浪潮。" },
+
+      // 澳洲 (15)
+      { id:"au-001", region:"澳洲", startYear:-3000, endYear:-1000, title:"澳洲原住民传统生态与岩画延续", era:"古代", tags:["原住民","生态","文化"], summary:"延续数万年的火耕管理、口述谱系与岩石艺术在大陆各地成熟，澳洲野犬（丁戈犬）融入生态链。", impact:"构成人类最悠久的活态文化传统之一。" },
+      { id:"au-002", region:"澳洲", startYear:1606, endYear:1644, title:"荷兰航海家测绘“新荷兰”海岸", era:"近代", tags:["探险","海图","欧洲"], summary:"威廉·扬松与阿贝尔·塔斯曼先后测绘澳洲北部、西部及塔斯马尼亚海岸，留下早期西方地图轮廓。", impact:"证实南方存在独立陆块但未建立定居点。" },
+      { id:"au-003", region:"澳洲", startYear:1770, endYear:1770, title:"库克船长测绘东岸并宣称主权", era:"近代", tags:["测绘","博物","主权"], summary:"“奋进号”绘制澳大利亚东海岸航线，随行博物学家记录大量特有动植物，英方宣称占领。", impact:"为英国后续殖民选址提供关键情报。" },
+      { id:"au-004", region:"澳洲", startYear:1788, endYear:1788, title:"英国第一舰队抵达悉尼", era:"近代", tags:["殖民","迁徙"], summary:"英国在新南威尔士建立流放殖民地，改变原住民延续数万年的社会生态。", impact:"现代澳大利亚历史开端。" },
+      { id:"au-005", region:"澳洲", startYear:1803, endYear:1836, title:"羊毛牧业扩张与多殖民地设立", era:"近代", tags:["畜牧","拓荒","土地"], summary:"美利奴羊养殖带动出口增长，范迪门斯地、西澳与南澳相继设殖民地，边境冲突随之加剧。", impact:"经济重心从囚犯劳作转向商品农业。" },
+      { id:"au-006", region:"澳洲", startYear:1840, endYear:1840, title:"《怀唐伊条约》签署（新西兰）", era:"近代", tags:["条约","毛利","太平洋"], summary:"英国王室与新西兰毛利酋长签署条约，确立英方治理框架与土地权益争议的长期法律底座。", impact:"深刻影响塔斯曼海周边主权与族群关系。" },
+      { id:"au-007", region:"澳洲", startYear:1851, endYear:1869, title:"淘金热与尤里卡栅栏起义", era:"近代", tags:["淘金","移民","自治"], summary:"新南威尔士与维多利亚发现金矿引发人口暴增，矿工反抗牌照税的起义推动殖民地议会改革。", impact:"加速城市化并催生早期民主诉求。" },
+      { id:"au-008", region:"澳洲", startYear:1856, endYear:1890, title:"秘密投票制度与工运早期兴起", era:"近代", tags:["选举","劳工","制度"], summary:"“澳大利亚选票”（无记名投票）率先在殖民地推行并获国际效仿，剪羊毛工与码头工组织壮大。", impact:"奠定现代选举技术与劳资协商传统。" },
+      { id:"au-009", region:"澳洲", startYear:1901, endYear:1901, title:"澳大利亚联邦成立", era:"现代", tags:["联邦","自治","宪法"], summary:"六个英属殖民地合并为联邦，实行议会制与分权宪法，初期同步推行限制非白人移民政策。", impact:"现代澳大利亚国家形态正式诞生。" },
+      { id:"au-010", region:"澳洲", startYear:1915, endYear:1918, title:"加里波利战役与澳新军团认同", era:"现代", tags:["一战","认同","军事"], summary:"澳新军团在奥斯曼半岛登陆作战伤亡惨重，此后“澳新军团日”成为两国重要的国家记忆。", impact:"强化独立于宗主国的国民身份意识。" },
+      { id:"au-011", region:"澳洲", startYear:1942, endYear:1945, title:"太平洋战事逼近与同盟转向", era:"现代", tags:["二战","安全","同盟"], summary:"达尔文遭空袭与新加坡陷落促使澳方深化与美国防务协作，战后启动大规模欧洲移民计划。", impact:"重塑南太平洋安全格局与人口结构。" },
+      { id:"au-012", region:"澳洲", startYear:1967, endYear:1975, title:"修宪公投赋权与“白澳政策”终结", era:"现代", tags:["平权","移民","多元"], summary:"公投赋予联邦为原住民立法的权限，随后逐步废除种族化移民限制，转向多元文化政策。", impact:"开启亚太移民潮与族群政策转型。" },
+      { id:"au-013", region:"澳洲", startYear:1983, endYear:1996, title:"金融自由化与枪支法改革", era:"现代", tags:["改革","治理","法治"], summary:"澳元浮动、关税下调与超级年金制度完善经济韧性；亚瑟港枪击案后推动全国性枪管立法。", impact:"确立高福利与强监管并存的治理特征。" },
+      { id:"au-014", region:"澳洲", startYear:1992, endYear:2008, title:"马博判决与“被偷走的一代”道歉", era:"现代", tags:["和解","法权","历史"], summary:"高等法院承认原住民传统土地产权存在可能，联邦政府随后就强制同化政策正式致歉。", impact:"推动原住民权利与历史叙事再审视。" },
+      { id:"au-015", region:"澳洲", startYear:2000, endYear:2020, title:"矿业繁荣与气候生态治理考验", era:"现代", tags:["资源","环保","亚太"], summary:"铁矿石与能源出口支撑长期经济扩张，同时大堡礁白化与林火灾害使能源转型成为核心议题。", impact:"凸显资源出口国在绿色转型的两难。" },
+
+      // 非洲 (15)
+      { id:"af-001", region:"非洲", startYear:-3100, endYear:-1070, title:"古埃及王朝统一与尼罗河文明", era:"古代", tags:["尼罗河","文字","建筑"], summary:"上下埃及统一，金字塔、象形文字与灌溉农业高度发展，并与努比亚保持长期商贸与军事互动。", impact:"留下东北非最早成体系的 monumental 遗产。" },
+      { id:"af-002", region:"非洲", startYear:-814, endYear:-146, title:"迦太基城邦与地中海制海权", era:"古代", tags:["航海","贸易","北非"], summary:"腓尼基移民在突尼斯建立迦太基，掌控西地中海商路，最终在布匿战争中败于罗马。", impact:"连接北非内陆与地中海商业网络。" },
+      { id:"af-003", region:"非洲", startYear:100, endYear:900, title:"阿克苏姆王国与红海贸易", era:"古代", tags:["红海","货币","基督教"], summary:"位于埃塞俄比亚高原与红海沿岸的阿克苏姆铸造金币、采纳基督教，连接罗马、阿拉伯与印度洋。", impact:"塑造东非古代国家与宗教传统。" },
+      { id:"af-004", region:"非洲", startYear:640, endYear:1050, title:"伊斯兰教传入北非与跨撒哈拉商路", era:"中古", tags:["商路","学者","交流"], summary:"阿拉伯扩张重塑北非政治与法学版图，骆驼商队打通黄金、盐与象牙贸易，廷巴克图渐成重镇。", impact:"深化西非与地中海、中东的双向联系。" },
+      { id:"af-005", region:"非洲", startYear:800, endYear:1240, title:"加纳帝国与西非黄金贸易兴起", era:"中古", tags:["黄金","王国","税赋"], summary:"依托萨赫勒区地理优势征收金盐贸易税，建立强大骑兵与王权秩序，为后续马里帝国铺路。", impact:"早期撒哈拉以南大国治理典范。" },
+      { id:"af-006", region:"非洲", startYear:1100, endYear:1450, title:"大津巴布韦石构城邦繁荣", era:"中古", tags:["建筑","东南非","贸易"], summary:"南部非洲内陆兴起干砌石城遗址，凭借畜牧与黄金经索法拉港接入印度洋季风贸易圈。", impact:"印证南部非洲复杂的本土城市化。" },
+      { id:"af-007", region:"非洲", startYear:1324, endYear:1324, title:"曼萨·穆萨麦加朝圣", era:"中古", tags:["贸易","宗教"], summary:"马里帝国君主率庞大商队赴麦加，沿途大量散布黄金，轰动地中海与中东世界。", impact:"展示西非黄金与跨撒哈拉贸易的鼎盛实力。" },
+      { id:"af-008", region:"非洲", startYear:1400, endYear:1600, title:"斯瓦希里海岸城邦与印度洋网络", era:"近代", tags:["港口","混合文化","航运"], summary:"基尔瓦、蒙巴萨等城邦融合班图语与阿拉伯、波斯元素，输出象牙、木材与黄金，交换陶瓷。", impact:"形成独特的东非沿海商业文明。" },
+      { id:"af-009", region:"非洲", startYear:1482, endYear:1807, title:"大西洋奴隶贸易高峰与海岸重塑", era:"近代", tags:["贸易","人口","创伤"], summary:"欧洲在西非与中非建立据点，数以千万计非洲人被贩往美洲，部分沿海政权借火器扩张却付长期代价。", impact:"造成非洲人口流失与社会结构剧烈震荡。" },
+      { id:"af-010", region:"非洲", startYear:1805, endYear:1848, title:"穆罕默德·阿里改革与埃及近代化", era:"近代", tags:["改革","工业","地缘"], summary:"埃及推行军事、灌溉与棉纺工业改革，扩大尼罗河谷控制力，使北非成为列强角逐焦点。", impact:"开启中东与北非早期现代化尝试。" },
+      { id:"af-011", region:"非洲", startYear:1884, endYear:1885, title:"柏林会议与“瓜分非洲”加速", era:"近代", tags:["殖民","边界","帝国"], summary:"欧洲列强划定势力范围与“有效占领”规则，大量直线国界无视族群与生态分布被强行确立。", impact:"埋下后殖民时期边界与族群冲突隐患。" },
+      { id:"af-012", region:"非洲", startYear:1896, endYear:1896, title:"阿杜瓦战役与埃塞俄比亚守住独立", era:"近代", tags:["抗击","主权","象征"], summary:"埃塞俄比亚帝国击败意大利远征军，成为近代“瓜分非洲”浪潮中少数保住独立的核心政权。", impact:"激励泛非主义与反殖民运动。" },
+      { id:"af-013", region:"非洲", startYear:1957, endYear:1965, title:"“非洲年”与去殖民化浪潮", era:"现代", tags:["独立","民族","泛非"], summary:"加纳率先独立后，1960年多国集中建国，非洲联盟前身组织成立，寻求边界稳定与主权协作。", impact:"重塑联合国席位与南北对话格局。" },
+      { id:"af-014", region:"非洲", startYear:1994, endYear:1994, title:"南非种族隔离制度终结与卢旺达危机", era:"现代", tags:["转折","和解","人权"], summary:"南非举行全民大选结束种族隔离，同年卢旺达爆发严重族群屠杀，凸显制度建设与区域治理紧迫性。", impact:"成为现代转型正义与维和机制的镜鉴。" },
+      { id:"af-015", region:"非洲", startYear:2002, endYear:2021, title:"非盟成立与非洲大陆自贸区启动", era:"现代", tags:["一体化","基建","数字"], summary:"非盟接替非统组织，移动支付与铁路港口联通加速，非洲大陆自由贸易区致力于整合统一大市场。", impact:"为青年人口红利与区域工业化提供制度抓手。" }
+    ];
+
+    const state = {
+      scale: 2.2, // px / 年
+      era: "全部",
+      query: "",
+      visibleRegions: new Set(REGIONS),
+      selectedId: null
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    const fmtYear = (y) => (y < 0 ? `前${Math.abs(y)}年` : `${y}年`);
+    const centuryOf = (y) => (y < 0 ? -Math.ceil(Math.abs(y) / 100) : Math.ceil(y / 100));
+    const yearToX = (y) => (y - MIN_YEAR) * state.scale;
+
+    function initRegionChips() {
+      const bar = $("regionBar");
+      bar.innerHTML = REGIONS.map(
+        (r) => `<button class="chip active" data-region="${r}" type="button">${r}</button>`
+      ).join("");
+      bar.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-region]");
+        if (!btn) return;
+        const r = btn.dataset.region;
+        if (state.visibleRegions.has(r)) {
+          if (state.visibleRegions.size === 1) return; // 至少保留一个泳道
+          state.visibleRegions.delete(r);
+          btn.classList.remove("active");
+        } else {
+          state.visibleRegions.add(r);
+          btn.classList.add("active");
+        }
+        render();
+      });
+    }
+
+    function matchesFilter(ev) {
+      if (state.era !== "全部" && ev.era !== state.era) return false;
+      if (!state.query) return true;
+      const q = state.query.toLowerCase();
+      return (
+        ev.title.toLowerCase().includes(q) ||
+        ev.summary.toLowerCase().includes(q) ||
+        ev.tags.some((t) => t.toLowerCase().includes(q))
+      );
+    }
+
+    function render() {
+      const totalWidth = Math.max(900, (MAX_YEAR - MIN_YEAR) * state.scale);
+      $("stage").style.width = `${totalWidth}px`;
+
+      // 刻度
+      const step = state.scale >= 3.5 ? 200 : state.scale >= 1.8 ? 500 : 1000;
+      const ticks = [];
+      for (let y = Math.ceil(MIN_YEAR / step) * step; y <= MAX_YEAR; y += step) {
+        ticks.push(`<div class="tick" style="left:${yearToX(y)}px">${fmtYear(y)}</div>`);
+      }
+      $("ruler").innerHTML = ticks.join("");
+
+      const filtered = HISTORY_EVENTS.filter(matchesFilter);
+      $("countLabel").textContent = `${filtered.length} / ${HISTORY_EVENTS.length} 条事件`;
+
+      const selectedEv = HISTORY_EVENTS.find((e) => e.id === state.selectedId);
+      const selectedCentury = selectedEv ? centuryOf(selectedEv.startYear) : null;
+
+      // 泳道
+      $("lanes").innerHTML = REGIONS.map((region) => {
+        const hidden = !state.visibleRegions.has(region);
+        const list = filtered
+          .filter((e) => e.region === region)
+          .sort((a, b) => a.startYear - b.startYear);
+
+        let lastRight = -Infinity;
+        const cards = list.map((ev) => {
+          const left = yearToX(ev.startYear);
+          const row = left < lastRight + 8 ? 1 : 0;
+          lastRight = Math.max(lastRight, left + 148);
+          const sameC = selectedEv && ev.id !== selectedEv.id && centuryOf(ev.startYear) === selectedCentury;
+          const active = ev.id === state.selectedId;
+          const yearText = ev.endYear !== ev.startYear
+            ? `${fmtYear(ev.startYear)}–${fmtYear(ev.endYear)}`
+            : fmtYear(ev.startYear);
+          return `
+            <button class="event-card row-${row} ${sameC ? "same-century" : ""} ${active ? "active" : ""}"
+                    data-id="${ev.id}" style="left:${left}px" type="button">
+              <div class="ev-year">${yearText}</div>
+              <div class="ev-title">${ev.title}</div>
+            </button>
+          `;
+        }).join("");
+
+        return `
+          <section class="lane ${hidden ? "hidden" : ""}" data-region="${region}">
+            <div class="lane-label">${region}</div>
+            <div class="events-layer">${cards}</div>
+          </section>
+        `;
+      }).join("");
+    }
+
+    function openDrawer(id) {
+      const ev = HISTORY_EVENTS.find((e) => e.id === id);
+      if (!ev) return;
+      state.selectedId = id;
+      render();
+
+      const c = centuryOf(ev.startYear);
+      const cLabel = c < 0 ? `公元前 ${Math.abs(c)} 世纪` : `公元 ${c} 世纪`;
+      $("drawerMeta").innerHTML = `
+        <span class="badge">${ev.region}</span>
+        <span class="badge">${ev.era}</span>
+        <span>${fmtYear(ev.startYear)}${ev.endYear !== ev.startYear ? "–" + fmtYear(ev.endYear) : ""}</span>
+        <span>· ${cLabel}</span>
+      `;
+      $("drawerTitle").textContent = ev.title;
+      $("drawerSummary").textContent = ev.summary;
+      $("drawerImpact").textContent = `历史影响：${ev.impact}`;
+
+      const peers = HISTORY_EVENTS.filter(
+        (other) => other.id !== ev.id && other.region !== ev.region && centuryOf(other.startYear) === c
+      );
+
+      $("peerTitle").textContent = `同世纪其他地区对照（${cLabel}，共 ${peers.length} 条）`;
+      $("peerList").innerHTML = peers.length
+        ? peers.map((p) => `
+            <button class="peer-item" data-id="${p.id}" type="button">
+              <span><strong>${p.region}</strong> · ${p.title}</span>
+              <span style="color:var(--muted);font-size:12px;">${fmtYear(p.startYear)}</span>
+            </button>
+          `).join("")
+        : `<div style="font-size:13px;color:var(--muted);">该世纪其余 5 个地区暂无收录节点。</div>`;
+
+      $("backdrop").classList.add("open");
+      $("drawer").classList.add("open");
+    }
+
+    function closeDrawer() {
+      $("backdrop").classList.remove("open");
+      $("drawer").classList.remove("open");
+    }
+
+    // 事件绑定
+    $("eraBar").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-era]");
+      if (!btn) return;
+      state.era = btn.dataset.era;
+      document.querySelectorAll("#eraBar .chip").forEach((el) => el.classList.toggle("active", el === btn));
+      render();
+    });
+
+    document.querySelector(".zoom-group").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-scale]");
+      if (!btn) return;
+      state.scale = Number(btn.dataset.scale);
+      document.querySelectorAll(".zoom-group button").forEach((el) => el.classList.toggle("active", el === btn));
+      render();
+    });
+
+    $("searchInput").addEventListener("input", (e) => {
+      state.query = e.target.value.trim();
+      render();
+    });
+
+    $("lanes").addEventListener("click", (e) => {
+      const card = e.target.closest(".event-card");
+      if (!card) return;
+      openDrawer(card.dataset.id);
+    });
+
+    $("peerList").addEventListener("click", (e) => {
+      const item = e.target.closest(".peer-item");
+      if (!item) return;
+      const target = HISTORY_EVENTS.find((x) => x.id === item.dataset.id);
+      if (target) {
+        state.visibleRegions.add(target.region);
+        document.querySelectorAll("#regionBar .chip").forEach((el) =>
+          el.classList.toggle("active", state.visibleRegions.has(el.dataset.region))
+        );
+        openDrawer(target.id);
+        const x = Math.max(0, yearToX(target.startYear) - 120);
+        $("stageWrap").scrollTo({ left: x, behavior: "smooth" });
+      }
+    });
+
+    $("backdrop").addEventListener("click", closeDrawer);
+
+    // 底部抽屉下滑关闭支持
+    let touchStartY = 0;
+    $("drawer").addEventListener("touchstart", (e) => {
+      touchStartY = e.touches[0].clientY;
+    }, { passive: true });
+    $("drawer").addEventListener("touchend", (e) => {
+      if (e.changedTouches[0].clientY - touchStartY > 75 && $("drawer").scrollTop <= 0) {
+        closeDrawer();
+      }
+    }, { passive: true });
+
+    initRegionChips();
+    render();
+    // 初始定位到公元前 500 年附近，方便先看到古代与近现代过渡
+    $("stageWrap").scrollLeft = Math.max(0, yearToX(-500) - 80);
+  </script>
+</body>
+</html>
